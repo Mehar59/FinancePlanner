@@ -2,9 +2,39 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --surface: #ffffff;
+  --surface-alt: #f8fafc;
+  --border: #e2e8f0;
+  --text: #142033;
+  --text-muted: #64748b;
+  --input-bg: #ffffff;
+}
+
+.dark {
+  --surface: #0f172a;
+  --surface-alt: #1e293b;
+  --border: #334155;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  --input-bg: #1e293b;
+}
+
 @layer base {
   body {
-    @apply bg-slate-50 text-ink antialiased;
+    @apply antialiased;
+    background: var(--surface-alt);
+    color: var(--text);
+  }
+
+  .dark body, body.dark-bg {
+    background:
+      radial-gradient(circle at 8% -12%, rgba(37, 99, 235, 0.08), transparent 28rem),
+      radial-gradient(circle at 102% 8%, rgba(20, 184, 166, 0.06), transparent 26rem),
+      #0f172a;
+  }
+
+  body:not(.dark-bg) {
     background:
       radial-gradient(circle at 8% -12%, rgba(32, 115, 212, 0.13), transparent 28rem),
       radial-gradient(circle at 102% 8%, rgba(20, 184, 166, 0.13), transparent 26rem),
@@ -12,17 +42,27 @@
   }
 
   input, select, textarea {
-    @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue focus:ring-4 focus:ring-blue/10;
+    @apply w-full rounded-lg border px-3 py-2 text-sm outline-none transition placeholder:opacity-50;
+    background: var(--input-bg);
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  input:focus, select:focus, textarea:focus {
+    @apply border-blue ring-4 ring-blue/10;
   }
 
   label {
-    @apply mb-1.5 block text-xs font-semibold uppercase text-slate-500;
+    @apply mb-1.5 block text-xs font-semibold uppercase;
+    color: var(--text-muted);
   }
 }
 
 @layer components {
   .panel {
-    @apply rounded-lg border border-slate-200/80 bg-white/95 p-5 shadow-sm shadow-slate-200/70;
+    @apply rounded-lg p-5 shadow-sm;
+    background: var(--surface);
+    border: 1px solid var(--border);
   }
 
   .btn {
@@ -34,7 +74,9 @@
   }
 
   .btn-ghost {
-    @apply btn border border-slate-200 bg-white text-ink hover:bg-slate-50;
+    @apply btn bg-transparent hover:opacity-80;
+    border: 1px solid var(--border);
+    color: var(--text);
   }
 
   .btn-danger {
@@ -42,19 +84,35 @@
   }
 
   .table-wrap {
-    @apply overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm shadow-slate-200/70;
+    @apply overflow-x-auto rounded-lg shadow-sm;
+    background: var(--surface);
+    border: 1px solid var(--border);
   }
 
   .table {
-    @apply min-w-full divide-y divide-slate-200 text-sm;
+    @apply min-w-full text-sm;
+    border-color: var(--border);
+  }
+
+  .table thead {
+    background: var(--surface-alt);
   }
 
   .table th {
-    @apply bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase text-slate-500;
+    @apply px-4 py-3 text-left text-xs font-semibold uppercase;
+    color: var(--text-muted);
   }
 
   .table td {
     @apply px-4 py-3 align-middle;
+  }
+
+  .table tbody tr {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: none;
   }
 
   .metric-card {
@@ -63,11 +121,13 @@
 
   .metric-card::after {
     content: '';
-    @apply absolute -right-8 -top-8 size-24 rounded-full bg-slate-100/80;
+    @apply absolute -right-8 -top-8 size-24 rounded-full opacity-40;
+    background: var(--border);
   }
 
   .section-title {
-    @apply text-sm font-bold uppercase text-slate-500;
+    @apply text-sm font-bold uppercase;
+    color: var(--text-muted);
   }
 
   .status-pill {

@@ -1,6 +1,6 @@
 export default function EmptyState({ title }) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 bg-white/80 p-10 text-center text-sm font-medium text-slate-500">
+    <div className="rounded-lg border border-dashed p-10 text-center text-sm font-medium" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)', background: 'var(--surface)' }}>
       {title}
     </div>
   );

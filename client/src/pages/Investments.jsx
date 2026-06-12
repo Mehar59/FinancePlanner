@@ -79,7 +79,12 @@ export default function Investments() {
                       <td>{currency(item.invested_amount)}</td>
                       <td className="font-bold">{currency(item.current_value)}</td>
                       <td className={gain ? 'font-semibold text-teal' : 'font-semibold text-rose-700'}>{currency(item.pnl)}</td>
-                      <td className={gain ? 'text-teal' : 'text-rose-700'}>{percent(item.returns_percent)}</td>
+                      <td className={gain ? 'text-teal' : 'text-rose-700'}>
+                        <div className="font-medium">{percent(item.returns_percent)} <span className="text-xs text-slate-500 font-normal">Abs</span></div>
+                        {item.cagr_percent !== null && (
+                          <div className="text-xs mt-0.5">{percent(item.cagr_percent)} <span className="text-slate-500">CAGR</span></div>
+                        )}
+                      </td>
                       <td className="text-right">
                         <button className="btn-danger min-w-10 px-2" onClick={() => remove(item.id)} title="Delete investment">
                           <Trash2 size={17} />

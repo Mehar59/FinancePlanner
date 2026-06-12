@@ -1,5 +1,6 @@
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
+  darkMode: 'class',
   theme: {
     extend: {
       fontFamily: {
@@ -12,6 +13,9 @@ export default {
         teal: '#0f766e',
         mint: '#dff7ef',
         amber: '#d97706',
+        surface: 'var(--surface)',
+        surfaceAlt: 'var(--surface-alt)',
+        border: 'var(--border)',
       },
     },
   },
