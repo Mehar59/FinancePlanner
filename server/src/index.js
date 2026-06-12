@@ -165,6 +165,60 @@ app.put('/api/budgets/:id', (req, res) => {
 
 app.delete('/api/budgets/:id', (req, res) => { run('DELETE FROM budgets WHERE id = ?', [req.params.id]); res.status(204).end(); });
 
+// SIPs
+const mapSip = (s) => ({ ...s, amount: fromPaise(s.amount) });
+
+app.get('/api/sips', (_req, res) => {
+  res.json(all('SELECT * FROM sips ORDER BY id ASC').map(mapSip));
+});
+
+app.post('/api/sips', (req, res) => {
+  const missing = required(req.body, ['name', 'amount', 'debit_day']);
+  if (missing.length) return res.status(422).json({ error: `Missing fields: ${missing.join(', ')}` });
+  try {
+    const info = run(
+      `INSERT INTO sips (name, amount, debit_day, active)
+       VALUES (@name, @amount, @debit_day, @active)`,
+      {
+        name: req.body.name.trim(),
+        amount: toPaise(req.body.amount),
+        debit_day: Number(req.body.debit_day),
+        active: req.body.active === false ? 0 : 1,
+      },
+    );
+    res.status(201).json(mapSip(get('SELECT * FROM sips WHERE id = ?', [info.lastInsertRowid])));
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+app.put('/api/sips/bulk', (req, res) => {
+  const sips = Array.isArray(req.body.sips) ? req.body.sips : [];
+  if (!sips.length) return res.status(422).json({ error: 'At least one SIP is required' });
+  try {
+    run('DELETE FROM sips');
+    sips.forEach((sip, index) => {
+      run(
+        `INSERT INTO sips (name, amount, debit_day, active)
+         VALUES (@name, @amount, @debit_day, @active)`,
+        {
+          name: (sip.name || `SIP ${index + 1}`).trim(),
+          amount: toPaise(sip.amount),
+          debit_day: Math.min(31, Math.max(1, Number(sip.debit_day || sip.date || 1))),
+          active: sip.active === false || sip.active === 0 ? 0 : 1,
+        },
+      );
+    });
+    res.json(all('SELECT * FROM sips ORDER BY id ASC').map(mapSip));
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+app.delete('/api/sips/:id', (req, res) => {
+  run('DELETE FROM sips WHERE id = ?', [req.params.id]);
+  res.status(204).end();
+});
 // ── GOALS ────────────────────────────────────────────────────────────────────
 const mapGoal = (g) => ({ ...g, target_amount: fromPaise(g.target_amount), current_amount: fromPaise(g.current_amount) });
 
@@ -336,6 +390,7 @@ app.get('/api/dashboard', (_req, res) => {
   const expenseByCategory = all(`SELECT category, COALESCE(SUM(amount),0) AS total FROM transactions WHERE type='expense' GROUP BY category ORDER BY total DESC`);
 
   const investment = get('SELECT COALESCE(SUM(current_value),0) AS total_value, COALESCE(SUM(invested_amount),0) AS total_invested FROM investments');
+  const sip = get('SELECT COALESCE(SUM(amount),0) AS total FROM sips WHERE active = 1');
   const goals = all('SELECT * FROM savings_goals ORDER BY target_date ASC LIMIT 4');
   const totalSaved = get('SELECT COALESCE(SUM(current_amount),0) as total FROM savings_goals').total;
 
@@ -362,6 +417,7 @@ app.get('/api/dashboard', (_req, res) => {
     balance_after_investment: fromPaise(balanceAfterInvestment),
     investment_value: fromPaise(investment.total_value),
     total_invested: fromPaise(investment.total_invested),
+    sip_monthly_total: fromPaise(sip.total),
     this_month: monthlyData(thisMonth),
     last_month: monthlyData(lastMonth),
     past_3_months: { income: fromPaise(past3.income), expense: fromPaise(past3.expense) },

@@ -8,7 +8,6 @@ const dbPath = process.env.DATABASE_PATH || path.join(__dirname, '..', 'finance.
 export const db = new Database(dbPath);
 db.pragma('foreign_keys = ON');
 
-// ── Core schema ──────────────────────────────────────────────────────────────
 db.exec(`
   CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,13 +85,21 @@ db.exec(`
     FOREIGN KEY(balance_id) REFERENCES balances(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS sips (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    amount REAL NOT NULL DEFAULT 0 CHECK (amount >= 0),
+    debit_day INTEGER NOT NULL DEFAULT 1 CHECK (debit_day BETWEEN 1 AND 31),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT
   );
 `);
 
-// ── Safe column migrations ───────────────────────────────────────────────────
 const safeAlter = (sql) => { try { db.exec(sql); } catch (_) {} };
 
 safeAlter('ALTER TABLE balances ADD COLUMN interest_rate REAL DEFAULT 0');
@@ -102,7 +109,6 @@ safeAlter('ALTER TABLE transactions ADD COLUMN account_id INTEGER DEFAULT NULL')
 safeAlter('ALTER TABLE transactions ADD COLUMN tags TEXT DEFAULT \'\'');
 safeAlter('ALTER TABLE repayments ADD COLUMN account_id INTEGER DEFAULT NULL');
 
-// ── Paise migration (one-time) ──────────────────────────────────────────────
 db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('migrated_paise', '0')");
 const migrated = db.prepare("SELECT value FROM meta WHERE key = 'migrated_paise'").get().value;
 if (migrated === '0') {
@@ -115,7 +121,13 @@ if (migrated === '0') {
   db.exec("UPDATE meta SET value = '1' WHERE key = 'migrated_paise'");
 }
 
-// ── Auto-create Default Cash account & link orphan transactions ─────────────
+db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('sips_migrated_paise', '0')");
+const sipsMigrated = db.prepare("SELECT value FROM meta WHERE key = 'sips_migrated_paise'").get().value;
+if (sipsMigrated === '0') {
+  db.exec('UPDATE sips SET amount = ROUND(amount * 100)');
+  db.exec("UPDATE meta SET value = '1' WHERE key = 'sips_migrated_paise'");
+}
+
 db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('accounts_migrated', '0')");
 const acctMigrated = db.prepare("SELECT value FROM meta WHERE key = 'accounts_migrated'").get().value;
 if (acctMigrated === '0') {
@@ -127,11 +139,17 @@ if (acctMigrated === '0') {
   } else {
     cashId = existing.id;
   }
-  db.prepare("UPDATE transactions SET account_id = ? WHERE account_id IS NULL").run(cashId);
+  db.prepare('UPDATE transactions SET account_id = ? WHERE account_id IS NULL').run(cashId);
   db.exec("UPDATE meta SET value = '1' WHERE key = 'accounts_migrated'");
 }
 
-// ── Query helpers ────────────────────────────────────────────────────────────
+const sipCount = db.prepare('SELECT COUNT(*) AS count FROM sips').get().count;
+if (!sipCount) {
+  const insertSip = db.prepare('INSERT INTO sips (name, amount, debit_day) VALUES (?, ?, ?)');
+  insertSip.run('SIP 1', 0, 5);
+  insertSip.run('SIP 2', 0, 10);
+}
+
 export function all(sql, params = {}) {
   return db.prepare(sql).all(params);
 }
