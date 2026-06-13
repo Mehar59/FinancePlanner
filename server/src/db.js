@@ -161,6 +161,39 @@ CREATE TABLE IF NOT EXISTS monthly_plans (
 
 db.exec(schema);
 
+// Migration: Add missing columns if they don't exist
+const migrations = [
+  'ALTER TABLE accounts ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE transactions ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE transactions ADD COLUMN linked_transaction_id INTEGER REFERENCES transactions(id) ON DELETE CASCADE',
+  'ALTER TABLE budgets ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE savings_goals ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE goal_transactions ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE investments ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE balances ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE balances ADD COLUMN emi_amount REAL DEFAULT NULL',
+  'ALTER TABLE balances ADD COLUMN emi_day INTEGER DEFAULT NULL',
+  'ALTER TABLE balances ADD COLUMN emi_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL',
+  'ALTER TABLE balances ADD COLUMN last_emi_processed TEXT DEFAULT NULL',
+  'ALTER TABLE repayments ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE sips ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE',
+  'ALTER TABLE recurring_transactions ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE'
+];
+
+for (const m of migrations) {
+  try {
+    db.exec(m);
+  } catch (e) {
+    // Ignore error if column already exists
+  }
+}
+
+// Ensure orphaned rows are assigned to user 1 (the primary user) so they don't disappear
+const tablesWithUser = ['accounts', 'transactions', 'budgets', 'savings_goals', 'goal_transactions', 'investments', 'balances', 'repayments', 'sips', 'recurring_transactions'];
+for (const t of tablesWithUser) {
+  try { db.exec(`UPDATE ${t} SET user_id = 1 WHERE user_id IS NULL`); } catch(e) {}
+}
+
 const prepareSqlite = (sql, params = []) => {
   const newParams = [];
   const newSql = sql

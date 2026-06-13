@@ -305,7 +305,7 @@ app.get('/api/transactions', async (req, res) => {
       SELECT 'repayment' as source, r.id, CASE WHEN b.type='lent' THEN 'income' ELSE 'expense' END as type, r.amount, 0 as deductions, 'Loan Repayment' as category, 'Repayment from ' || b.person_name as description, r.date, r.account_id, '' as tags, a.name as account_name
       FROM repayments r JOIN balances b ON r.balance_id = b.id LEFT JOIN accounts a ON r.account_id = a.id
       WHERE r.user_id = $1 AND r.account_id IS NOT NULL ${rCond}
-      ORDER BY date DESC, id DESC
+      ORDER BY 8 DESC, 2 DESC
     `;
 
     const txns = await all(sql, params);
