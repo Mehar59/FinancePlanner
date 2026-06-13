@@ -4,6 +4,14 @@ export const api = axios.create({
   baseURL: '/api',
 });
 
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('capital_compass_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 export const inr = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',

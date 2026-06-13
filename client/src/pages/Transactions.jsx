@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Edit2, X } from 'lucide-react';
 import EmptyState from '../components/EmptyState.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { api, currency, today } from '../lib/api.js';
@@ -12,6 +12,7 @@ export default function Transactions() {
   const [filter, setFilter] = useState('');
   const [acctFilter, setAcctFilter] = useState('');
   const [form, setForm] = useState(blank);
+  const [editId, setEditId] = useState(null);
   const [error, setError] = useState('');
 
   const load = () => {
@@ -20,6 +21,7 @@ export default function Transactions() {
     if (acctFilter) params.account_id = acctFilter;
     api.get('/transactions', { params }).then(r => setItems(r.data));
   };
+  
   useEffect(() => { api.get('/accounts').then(r => setAccounts(r.data)); }, []);
   useEffect(() => { load(); }, [filter, acctFilter]);
 
@@ -27,21 +29,53 @@ export default function Transactions() {
     e.preventDefault();
     setError('');
     try {
-      await api.post('/transactions', form);
+      if (editId) {
+        await api.put(`/transactions/${editId}`, form);
+        setEditId(null);
+      } else {
+        await api.post('/transactions', form);
+      }
       setForm({ ...blank, account_id: form.account_id });
       load();
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to add transaction');
+      setError(err.response?.data?.error || 'Failed to save transaction');
     }
   }
 
-  async function remove(id) { await api.delete(`/transactions/${id}`); load(); }
+  function startEdit(item) {
+    if (item.source !== 'transaction') return;
+    setForm({
+      type: item.type,
+      amount: item.amount,
+      deductions: item.deductions || '',
+      category: item.category,
+      description: item.description || '',
+      date: item.date,
+      account_id: item.account_id || '',
+      tags: item.tags || ''
+    });
+    setEditId(item.original_id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() {
+    setForm({ ...blank, account_id: form.account_id });
+    setEditId(null);
+    setError('');
+  }
+
+  async function remove(item) { 
+    if (item.source !== 'transaction') return;
+    if (!confirm('Are you sure you want to delete this transaction?')) return;
+    await api.delete(`/transactions/${item.original_id}`); 
+    load(); 
+  }
 
   return (
     <>
       <PageHeader title="Transactions" subtitle="Track income and expenses across accounts. Add tags and descriptions for every entry." />
       <div className="grid gap-5 xl:grid-cols-[380px_1fr]">
-        <form onSubmit={submit} className="panel space-y-4 h-max">
+        <form onSubmit={submit} className="panel space-y-4 h-max sticky top-20">
           {error && <div className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700 dark:bg-rose-900/30 dark:text-rose-400">{error}</div>}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -87,7 +121,16 @@ export default function Transactions() {
               <input value={form.tags} onChange={e => setForm({ ...form, tags: e.target.value })} placeholder="#goa-trip, #diwali" />
             </div>
           </div>
-          <button className="btn-primary w-full" type="submit"><Plus size={18} /> Add Transaction</button>
+          <div className="flex gap-2">
+            <button className="btn-primary flex-1" type="submit">
+              {editId ? <><Edit2 size={18} /> Update</> : <><Plus size={18} /> Add</>}
+            </button>
+            {editId && (
+              <button className="btn-ghost" type="button" onClick={cancelEdit} title="Cancel Edit">
+                <X size={18} />
+              </button>
+            )}
+          </div>
         </form>
 
         <section>
@@ -105,44 +148,96 @@ export default function Transactions() {
           </div>
           {items.length ? (
             <>
-              {/* Desktop table */}
+              {/* Desktop table - Condensing columns to prevent horizontal scroll */}
               <div className="table-wrap hidden md:block">
                 <table className="table">
-                  <thead><tr><th>Date</th><th>Type</th><th>Account</th><th>Category</th><th>Description</th><th>Gross</th><th>Ded.</th><th>Net</th><th>Tags</th><th></th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Details</th>
+                      <th>Description</th>
+                      <th>Amount</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {items.map(item => (
-                      <tr key={item.id}>
-                        <td className="whitespace-nowrap">{item.date}</td>
-                        <td><span className={item.type === 'income' ? 'font-semibold text-teal' : 'font-semibold text-amber'}>{item.type}</span></td>
-                        <td className="text-xs" style={{ color: 'var(--text-muted)' }}>{item.account_name || '—'}</td>
-                        <td className="font-semibold">{item.category}</td>
-                        <td className="max-w-48 truncate" style={{ color: 'var(--text-muted)' }}>{item.description}</td>
-                        <td>{currency(item.amount)}</td>
-                        <td className="text-rose-600">{item.deductions > 0 ? `-${currency(item.deductions)}` : '—'}</td>
-                        <td className="font-bold">{currency(item.amount - (item.deductions || 0))}</td>
-                        <td className="text-xs text-blue">{item.tags}</td>
-                        <td className="text-right"><button className="btn-danger min-w-10 px-2" onClick={() => remove(item.id)}><Trash2 size={17} /></button></td>
-                      </tr>
-                    ))}
+                    {items.map(item => {
+                      const net = item.amount - (item.deductions || 0);
+                      return (
+                        <tr key={item.id} className={editId === item.original_id ? 'bg-blue/5 dark:bg-blue/10' : ''}>
+                          <td className="whitespace-nowrap align-top">{item.date}</td>
+                          <td className="align-top">
+                            <p className="font-bold">{item.category}</p>
+                            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                              <span className={item.type === 'income' ? 'font-semibold text-teal' : 'font-semibold text-amber capitalize'}>{item.type}</span> 
+                              {item.account_name ? ` · ${item.account_name}` : ''}
+                            </p>
+                          </td>
+                          <td className="align-top">
+                            <div className="max-w-xs">
+                              <p className="text-sm truncate" style={{ color: 'var(--text-muted)' }} title={item.description}>{item.description}</p>
+                              {item.tags && <p className="text-xs text-blue mt-1 truncate">{item.tags}</p>}
+                            </div>
+                          </td>
+                          <td className="align-top">
+                            <p className="font-bold">{currency(net)}</p>
+                            {item.deductions > 0 && (
+                              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                                Gross: {currency(item.amount)} | <span className="text-rose-500">Ded: -{currency(item.deductions)}</span>
+                              </p>
+                            )}
+                          </td>
+                          <td className="text-right align-top">
+                            {item.source === 'transaction' ? (
+                              <div className="flex justify-end gap-2">
+                                <button className="btn-ghost min-w-8 px-1.5" onClick={() => startEdit(item)} title="Edit transaction"><Edit2 size={16} /></button>
+                                <button className="btn-danger min-w-8 px-1.5" onClick={() => remove(item)} title="Delete transaction"><Trash2 size={16} /></button>
+                              </div>
+                            ) : (
+                              <span className="text-xs font-semibold px-2 py-1 rounded bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                {item.source === 'balance' ? 'Lent/Borrowed' : 'Repayment'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
+              
               {/* Mobile cards */}
               <div className="space-y-3 md:hidden">
-                {items.map(item => (
-                  <div key={item.id} className="panel">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-bold">{item.category}</p>
-                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{item.date} · {item.account_name || 'No account'}</p>
+                {items.map(item => {
+                  const net = item.amount - (item.deductions || 0);
+                  return (
+                    <div key={item.id} className={`panel ${editId === item.original_id ? 'ring-2 ring-blue' : ''}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-bold">{item.category}</p>
+                          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{item.date} · {item.account_name || 'No account'}</p>
+                        </div>
+                        <span className={item.type === 'income' ? 'font-bold text-teal' : 'font-bold text-amber'}>
+                          {item.type === 'income' ? '+' : '-'}{currency(net)}
+                        </span>
                       </div>
-                      <span className={item.type === 'income' ? 'font-bold text-teal' : 'font-bold text-amber'}>{item.type === 'income' ? '+' : '-'}{currency(item.amount - (item.deductions || 0))}</span>
+                      {item.description && <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>{item.description}</p>}
+                      {item.tags && <p className="mt-1 text-xs text-blue">{item.tags}</p>}
+                      <div className="mt-3 pt-3 flex justify-end gap-2" style={{ borderTop: '1px solid var(--border)' }}>
+                        {item.source === 'transaction' ? (
+                          <>
+                            <button className="btn-ghost px-3" onClick={() => startEdit(item)}><Edit2 size={15} /> Edit</button>
+                            <button className="btn-danger px-3" onClick={() => remove(item)}><Trash2 size={15} /></button>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold px-2 py-1 rounded bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                            Managed in Receivables
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    {item.description && <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>{item.description}</p>}
-                    {item.tags && <p className="mt-1 text-xs text-blue">{item.tags}</p>}
-                    <div className="mt-2 flex justify-end"><button className="btn-danger min-w-10 px-2" onClick={() => remove(item.id)}><Trash2 size={15} /></button></div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           ) : <EmptyState title="No transactions found." />}

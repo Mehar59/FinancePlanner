@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router-dom';
-import { BarChart3, CircleDollarSign, CreditCard, Landmark, Moon, Scale, Sun, Target, Wallet, WalletCards } from 'lucide-react';
+import { NavLink, Route, Routes, Navigate } from 'react-router-dom';
+import { BarChart3, CircleDollarSign, CreditCard, Landmark, Moon, Scale, Sun, Target, Wallet, WalletCards, LogOut } from 'lucide-react';
 import Dashboard from './pages/Dashboard.jsx';
 import Transactions from './pages/Transactions.jsx';
 import Budgets from './pages/Budgets.jsx';
@@ -8,6 +8,12 @@ import Goals from './pages/Goals.jsx';
 import Investments from './pages/Investments.jsx';
 import Receivables from './pages/Receivables.jsx';
 import Accounts from './pages/Accounts.jsx';
+import Landing from './pages/Landing.jsx';
+import Login from './pages/auth/Login.jsx';
+import Register from './pages/auth/Register.jsx';
+import ForgotPassword from './pages/auth/ForgotPassword.jsx';
+import ResetPassword from './pages/auth/ResetPassword.jsx';
+import { useAuth } from './contexts/AuthContext.jsx';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: BarChart3 },
@@ -35,7 +41,13 @@ function ThemeToggle() {
   );
 }
 
-function Layout() {
+function ProtectedLayout({ children }) {
+  const { user, logout } = useAuth();
+  
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
   return (
     <div className="min-h-screen">
       {/* Desktop sidebar */}
@@ -46,7 +58,7 @@ function Layout() {
           </div>
           <div>
             <p className="text-base font-bold">Capital Compass</p>
-            <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Personal finance suite</p>
+            <p className="text-xs font-medium truncate w-32" style={{ color: 'var(--text-muted)' }}>{user.name}</p>
           </div>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto">
@@ -65,7 +77,10 @@ function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
+        <div className="mt-4 pt-4 flex items-center justify-between" style={{ borderTop: '1px solid var(--border)' }}>
+          <button onClick={logout} className="flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-red-500 transition px-2">
+            <LogOut size={18} /> Logout
+          </button>
           <ThemeToggle />
         </div>
       </aside>
@@ -78,7 +93,10 @@ function Layout() {
               <WalletCards className="text-blue" />
               <span className="font-bold">Capital Compass</span>
             </div>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              <button onClick={logout} className="p-2 text-slate-500"><LogOut size={18}/></button>
+              <ThemeToggle />
+            </div>
           </div>
           <nav className="mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-none">
             {navItems.map(({ to, label, icon: Icon }) => (
@@ -98,19 +116,31 @@ function Layout() {
           </nav>
         </header>
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/accounts" element={<Accounts />} />
-            <Route path="/transactions" element={<Transactions />} />
-            <Route path="/budgets" element={<Budgets />} />
-            <Route path="/goals" element={<Goals />} />
-            <Route path="/investments" element={<Investments />} />
-            <Route path="/receivables" element={<Receivables />} />
-          </Routes>
+          {children}
         </div>
       </main>
     </div>
   );
 }
 
-export default Layout;
+function App() {
+  const { user } = useAuth();
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/register" element={user ? <Navigate to="/" replace /> : <Register />} />
+      <Route path="/forgot-password" element={user ? <Navigate to="/" replace /> : <ForgotPassword />} />
+      <Route path="/reset-password" element={user ? <Navigate to="/" replace /> : <ResetPassword />} />
+      
+      <Route path="/" element={user ? <ProtectedLayout><Dashboard /></ProtectedLayout> : <Landing />} />
+      <Route path="/accounts" element={<ProtectedLayout><Accounts /></ProtectedLayout>} />
+      <Route path="/transactions" element={<ProtectedLayout><Transactions /></ProtectedLayout>} />
+      <Route path="/budgets" element={<ProtectedLayout><Budgets /></ProtectedLayout>} />
+      <Route path="/goals" element={<ProtectedLayout><Goals /></ProtectedLayout>} />
+      <Route path="/investments" element={<ProtectedLayout><Investments /></ProtectedLayout>} />
+      <Route path="/receivables" element={<ProtectedLayout><Receivables /></ProtectedLayout>} />
+    </Routes>
+  );
+}
+
+export default App;

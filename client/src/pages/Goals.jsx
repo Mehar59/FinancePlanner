@@ -71,14 +71,14 @@ export default function Goals() {
                   <div className="mb-4 flex items-start justify-between gap-3">
                     <div>
                       <h3 className="font-bold">{goal.name}</h3>
-                      <p className="text-sm text-slate-500">{days >= 0 ? `${days} days remaining` : `${Math.abs(days)} days overdue`}</p>
+                      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{days >= 0 ? `${days} days remaining` : `${Math.abs(days)} days overdue`}</p>
                     </div>
                     <button className="btn-danger min-w-10 px-2" onClick={() => remove(goal.id)} title="Delete goal">
                       <Trash2 size={17} />
                     </button>
                   </div>
                   <ProgressBar value={pct} />
-                  <p className="mt-2 text-sm text-slate-600">{currency(goal.current_amount)} of {currency(goal.target_amount)} | {pct}%</p>
+                  <p className="mt-2 text-sm" style={{ color: 'var(--text-muted)' }}>{currency(goal.current_amount)} of {currency(goal.target_amount)} | {pct}%</p>
                   <div className="mt-4 flex gap-2">
                     <input type="number" min="0" step="0.01" placeholder="Add saving" value={adds[goal.id] || ''} onChange={(e) => setAdds({ ...adds, [goal.id]: e.target.value })} />
                     <button className="btn-primary min-w-10 px-2" onClick={() => addSaving(goal.id)} title="Add saving">

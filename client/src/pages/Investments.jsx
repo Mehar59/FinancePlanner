@@ -69,7 +69,7 @@ export default function Investments() {
               <thead>
                 <tr><th>Name</th><th>Type</th><th>Invested</th><th>Current</th><th>P&L</th><th>Returns</th><th></th></tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {items.map((item) => {
                   const gain = item.pnl >= 0;
                   return (

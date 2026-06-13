@@ -56,14 +56,14 @@ function daysLeftInMonth(month) {
   return Math.max(1, end.getDate() - cursor.getDate() + 1);
 }
 
-function Metric({ label, value, helper, icon: Icon, tone = 'bg-slate-100 text-ink' }) {
+function Metric({ label, value, helper, icon: Icon, tone = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' }) {
   return (
     <div className="panel">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
+          <p className="text-xs font-semibold uppercase" style={{ color: 'var(--text-muted)' }}>{label}</p>
           <p className="mt-2 text-2xl font-bold tracking-tight">{value}</p>
-          {helper ? <p className="mt-1 text-sm text-slate-500">{helper}</p> : null}
+          {helper ? <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>{helper}</p> : null}
         </div>
         <div className={`grid size-11 shrink-0 place-items-center rounded-lg ${tone}`}>
           <Icon size={21} />
@@ -136,9 +136,9 @@ export default function Budgets() {
       .reduce((total, item) => total + toNumber(item.amount), 0);
     const budgeted = budgets.reduce((total, item) => total + toNumber(item.limit_amount), 0);
     const spentAgainstBudget = budgets.reduce((total, item) => total + toNumber(item.spent), 0);
-    const sipTotal = sipPlan
-      .filter((item) => item.active !== 0 && item.active !== false)
-      .reduce((total, item) => total + toNumber(item.amount), 0);
+    const activeSips = sipPlan.filter((item) => item.active !== 0 && item.active !== false);
+    const sipTotal = activeSips.reduce((total, item) => total + toNumber(item.amount), 0);
+    const activeSipsCount = activeSips.length;
     const safeSpend = Math.max(0, income - sipTotal);
     const remainingAfterSip = income - expense - sipTotal;
     const unassigned = safeSpend - budgeted;
@@ -153,6 +153,7 @@ export default function Budgets() {
       budgeted,
       spentAgainstBudget,
       sipTotal,
+      activeSipsCount,
       safeSpend,
       remainingAfterSip,
       unassigned,
@@ -218,7 +219,7 @@ export default function Budgets() {
     <>
       <PageHeader
         title="Budget Command Center"
-        subtitle="Plan monthly spending after protecting your two SIPs, then watch category limits before they become leaks."
+        subtitle="Plan monthly spending after protecting your SIPs, then watch category limits before they become leaks."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -232,7 +233,7 @@ export default function Budgets() {
         <Metric
           label="SIP Protected"
           value={currency(summary.sipTotal)}
-          helper="Across your 2 SIPs"
+          helper={`Across your ${summary.activeSipsCount} active SIP${summary.activeSipsCount === 1 ? '' : 's'}`}
           icon={ShieldCheck}
           tone="bg-mint text-teal"
         />
@@ -248,7 +249,7 @@ export default function Budgets() {
           value={summary.overLimit ? `${summary.overLimit} over` : `${summary.atRisk} watch`}
           helper={insight}
           icon={summary.overLimit ? AlertTriangle : CheckCircle2}
-          tone={summary.overLimit ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-ink'}
+          tone={summary.overLimit ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}
         />
       </div>
 
@@ -258,7 +259,7 @@ export default function Budgets() {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold">Add Budget</h2>
-                <p className="text-sm text-slate-500">Monthly category limit</p>
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Monthly category limit</p>
               </div>
               <Sparkles className="text-blue" size={20} />
             </div>
@@ -280,7 +281,7 @@ export default function Budgets() {
                 <button
                   key={preset.category}
                   type="button"
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-blue hover:text-blue"
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 transition hover:border-blue hover:text-blue"
                   onClick={() => applyPreset(preset)}
                 >
                   {preset.category}
@@ -293,21 +294,21 @@ export default function Budgets() {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold">SIP Guardrail</h2>
-                <p className="text-sm text-slate-500">Ring-fence investments before spending</p>
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Ring-fence investments before spending</p>
               </div>
               <div className="flex items-center gap-2">
-                <span className={`text-xs font-semibold ${saveState === 'error' ? 'text-rose-700' : 'text-slate-500'}`}>
+                <span className={`text-xs font-semibold ${saveState === 'error' ? 'text-rose-700' : 'text-slate-500'}`} style={saveState !== 'error' ? { color: 'var(--text-muted)' } : {}}>
                   {saveState === 'saving' ? 'Saving' : saveState === 'error' ? 'Save failed' : 'Saved'}
                 </span>
                 {saveState === 'saving' ? <Loader2 className="animate-spin text-blue" size={18} /> : <ShieldCheck className="text-teal" size={21} />}
               </div>
             </div>
             {sipPlan.map((sip, index) => (
-              <div key={index} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div key={index} className="rounded-lg border p-3" style={{ borderColor: 'var(--border)', background: 'var(--surface-alt)' }}>
                 <div className="mb-3 flex items-center justify-between gap-3">
-                  <label className="mb-0 flex items-center gap-2 normal-case text-sm font-semibold text-slate-700">
+                  <label className="mb-0 flex items-center gap-2 normal-case text-sm font-semibold">
                     <input
-                      className="size-4 w-auto rounded border-slate-300"
+                      className="size-4 w-auto rounded border-slate-300 dark:border-slate-600"
                       type="checkbox"
                       checked={sip.active !== 0 && sip.active !== false}
                       onChange={(e) => updateSip(index, 'active', e.target.checked ? 1 : 0)}
@@ -343,8 +344,8 @@ export default function Budgets() {
             <button className="btn-ghost w-full" type="button" onClick={addSip}>
               <Plus size={17} /> Add SIP
             </button>
-            <div className="rounded-lg bg-mint p-3 text-sm text-slate-700">
-              <span className="font-bold text-teal">{currency(summary.sipTotal)}</span> from active SIPs gets removed from spend planning first.
+            <div className="rounded-lg bg-mint p-3 text-sm text-slate-700 dark:text-teal">
+              <span className="font-bold">{currency(summary.sipTotal)}</span> from {summary.activeSipsCount} active SIP{summary.activeSipsCount === 1 ? '' : 's'} gets removed from spend planning first.
             </div>
           </section>
         </div>
@@ -353,28 +354,28 @@ export default function Budgets() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-bold">Month View</h2>
-              <p className="text-sm text-slate-500">{currency(summary.budgeted)} planned against {currency(summary.safeSpend)} safe spend</p>
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{currency(summary.budgeted)} planned against {currency(summary.safeSpend)} safe spend</p>
             </div>
             <input className="max-w-44" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
           </div>
 
           <div className="mb-4 grid gap-3 lg:grid-cols-3">
-            <div className="rounded-lg border border-slate-200 bg-white p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+            <div className="panel flex flex-col p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
                 <CalendarDays size={17} className="text-blue" />
                 Days Left
               </div>
               <p className="mt-2 text-2xl font-bold">{summary.daysLeft}</p>
             </div>
-            <div className={`rounded-lg border p-4 ${summary.unassigned < 0 ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-white'}`}>
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
-                <Flame size={17} className={summary.unassigned < 0 ? 'text-rose-700' : 'text-amber'} />
+            <div className={`panel flex flex-col p-4 ${summary.unassigned < 0 ? 'border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-900/10' : ''}`}>
+              <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+                <Flame size={17} className={summary.unassigned < 0 ? 'text-rose-700 dark:text-rose-500' : 'text-amber'} />
                 Unassigned
               </div>
-              <p className={`mt-2 text-2xl font-bold ${summary.unassigned < 0 ? 'text-rose-700' : ''}`}>{currency(summary.unassigned)}</p>
+              <p className={`mt-2 text-2xl font-bold ${summary.unassigned < 0 ? 'text-rose-700 dark:text-rose-500' : ''}`}>{currency(summary.unassigned)}</p>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-white p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+            <div className="panel flex flex-col p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
                 <Lightbulb size={17} className="text-teal" />
                 Spent vs Budget
               </div>
@@ -388,15 +389,15 @@ export default function Budgets() {
                 const over = budget.remaining < 0;
                 const watch = budget.percent >= 80 && !over;
                 return (
-                  <div key={budget.id} className={`panel ${over ? 'border-rose-300 bg-rose-50' : watch ? 'border-amber-200 bg-amber-50/60' : ''}`}>
+                  <div key={budget.id} className={`panel ${over ? 'border-rose-300 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-900/10' : watch ? 'border-amber-200 bg-amber-50/60 dark:border-amber-900/50 dark:bg-amber-900/10' : ''}`}>
                     <div className="mb-3 flex items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-bold">{budget.category}</h3>
-                          {over ? <span className="status-pill bg-rose-100 text-rose-700">Over</span> : null}
-                          {watch ? <span className="status-pill bg-amber-100 text-amber">Watch</span> : null}
+                          {over ? <span className="status-pill bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-400">Over</span> : null}
+                          {watch ? <span className="status-pill bg-amber-100 text-amber dark:bg-amber-900/50 dark:text-amber-500">Watch</span> : null}
                         </div>
-                        <p className="text-sm text-slate-500">{currency(budget.spent)} spent of {currency(budget.limit_amount)}</p>
+                        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{currency(budget.spent)} spent of {currency(budget.limit_amount)}</p>
                       </div>
                       <button className="btn-danger min-w-10 px-2" onClick={() => remove(budget.id)} title="Delete budget">
                         <Trash2 size={17} />
@@ -404,12 +405,12 @@ export default function Budgets() {
                     </div>
                     <ProgressBar value={budget.percent} danger={over} />
                     <div className="mt-2 flex justify-between text-sm">
-                      <span className={over ? 'font-semibold text-rose-700' : 'text-slate-500'}>{Math.round(budget.percent)}%</span>
-                      <span className={over ? 'font-semibold text-rose-700' : 'text-teal'}>
+                      <span className={over ? 'font-semibold text-rose-700 dark:text-rose-500' : ''} style={!over ? { color: 'var(--text-muted)' } : {}}>{Math.round(budget.percent)}%</span>
+                      <span className={over ? 'font-semibold text-rose-700 dark:text-rose-500' : 'text-teal'}>
                         {over ? `${currency(Math.abs(budget.remaining))} over` : `${currency(budget.remaining)} left`}
                       </span>
                     </div>
-                    <p className="mt-3 rounded-lg bg-white/70 p-2 text-xs font-medium text-slate-600">
+                    <p className="mt-3 rounded-lg p-2 text-xs font-medium" style={{ background: 'var(--surface-alt)', color: 'var(--text-muted)' }}>
                       {over
                         ? `Move ${currency(Math.abs(budget.remaining))} from another category or slow this spend.`
                         : watch
