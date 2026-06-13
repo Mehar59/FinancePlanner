@@ -12,6 +12,8 @@ import {
   Sparkles,
   Trash2,
   WalletCards,
+  Edit2,
+  X
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -76,22 +78,30 @@ function Metric({ label, value, helper, icon: Icon, tone = 'bg-slate-100 text-sl
 export default function Budgets() {
   const [month, setMonth] = useState(currentMonth());
   const [budgets, setBudgets] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [sipPlan, setSipPlan] = useState([]);
   const [sipsReady, setSipsReady] = useState(false);
   const [saveState, setSaveState] = useState('saved');
+  const [plannedIncome, setPlannedIncome] = useState(0);
+  const [isEditingIncome, setIsEditingIncome] = useState(false);
   const lastSavedSips = useRef('');
   const [form, setForm] = useState({ month: currentMonth(), category: '', limit_amount: '' });
+  const [isAddingCat, setIsAddingCat] = useState(false);
+
+  const loadCategories = () => api.get('/categories').then(r => setCategories(r.data));
 
   const load = () => {
     Promise.all([
       api.get('/budgets', { params: { month } }),
       api.get('/transactions'),
       api.get('/sips'),
-    ]).then(([budgetRes, transactionRes, sipRes]) => {
+      api.get('/budgets/plan', { params: { month } }),
+    ]).then(([budgetRes, transactionRes, sipRes, planRes]) => {
       setBudgets(budgetRes.data);
       setTransactions(transactionRes.data);
       setSipPlan(sipRes.data);
+      setPlannedIncome(planRes.data.expected_income);
       lastSavedSips.current = JSON.stringify(normalizeSips(sipRes.data));
       setSipsReady(true);
     });
@@ -100,6 +110,7 @@ export default function Budgets() {
   useEffect(() => {
     setForm((prev) => ({ ...prev, month }));
     load();
+    loadCategories();
   }, [month]);
 
   useEffect(() => {
@@ -139,8 +150,12 @@ export default function Budgets() {
     const activeSips = sipPlan.filter((item) => item.active !== 0 && item.active !== false);
     const sipTotal = activeSips.reduce((total, item) => total + toNumber(item.amount), 0);
     const activeSipsCount = activeSips.length;
-    const safeSpend = Math.max(0, income - sipTotal);
-    const remainingAfterSip = income - expense - sipTotal;
+    
+    // We use Planned Income (or actual if it's higher) to calculate Safe to Spend
+    const effectiveIncome = Math.max(income, plannedIncome);
+    
+    const safeSpend = Math.max(0, effectiveIncome - sipTotal);
+    const remainingAfterSip = effectiveIncome - expense - sipTotal;
     const unassigned = safeSpend - budgeted;
     const daysLeft = daysLeftInMonth(month);
     const dailyRunway = Math.max(0, remainingAfterSip / daysLeft);
@@ -175,13 +190,34 @@ export default function Budgets() {
 
   async function submit(event) {
     event.preventDefault();
-    const payload = {
-      ...form,
-      category: form.category.trim(),
-      limit_amount: toNumber(form.limit_amount),
-    };
-    await api.post('/budgets', payload);
-    setForm({ month, category: '', limit_amount: '' });
+    try {
+      if (isAddingCat && form.category.trim()) {
+        const catName = form.category.trim();
+        const exists = categories.find(c => c.name.toLowerCase() === catName.toLowerCase() && c.type === 'expense');
+        if (!exists) {
+          await api.post('/categories', { name: catName, type: 'expense' });
+          await loadCategories();
+        }
+      }
+      
+      const payload = {
+        ...form,
+        category: form.category.trim(),
+        limit_amount: toNumber(form.limit_amount),
+      };
+      await api.post('/budgets', payload);
+      setForm({ month, category: '', limit_amount: '' });
+      setIsAddingCat(false);
+      load();
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function updatePlannedIncome(e) {
+    e.preventDefault();
+    await api.post('/budgets/plan', { month, expected_income: plannedIncome });
+    setIsEditingIncome(false);
     load();
   }
 
@@ -223,13 +259,28 @@ export default function Budgets() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric
-          label="Monthly Income"
-          value={currency(summary.income)}
-          helper={monthLabel(month)}
-          icon={WalletCards}
-          tone="bg-blue/10 text-blue"
-        />
+        <div className="panel">
+          <div className="flex items-start justify-between gap-3">
+            <div className="w-full">
+              <p className="text-xs font-semibold uppercase" style={{ color: 'var(--text-muted)' }}>Planned Income</p>
+              {isEditingIncome ? (
+                <form onSubmit={updatePlannedIncome} className="mt-2 flex items-center gap-2">
+                  <input autoFocus type="number" min="0" step="100" className="w-full text-lg py-1 px-2" value={plannedIncome} onChange={e => setPlannedIncome(e.target.value)} onBlur={updatePlannedIncome} />
+                </form>
+              ) : (
+                <div className="group mt-2 flex cursor-pointer items-center gap-2" onClick={() => setIsEditingIncome(true)}>
+                  <p className="text-2xl font-bold tracking-tight">{currency(plannedIncome)}</p>
+                  <Edit2 size={14} className="text-slate-400 opacity-0 transition-opacity group-hover:opacity-100" />
+                </div>
+              )}
+              <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>Actual: {currency(summary.income)}</p>
+            </div>
+            <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue/10 text-blue">
+              <WalletCards size={21} />
+            </div>
+          </div>
+        </div>
+
         <Metric
           label="SIP Protected"
           value={currency(summary.sipTotal)}
@@ -269,7 +320,27 @@ export default function Budgets() {
             </div>
             <div>
               <label>Category</label>
-              <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Food, rent, learning..." required />
+              {!isAddingCat ? (
+                <select value={form.category} onChange={e => {
+                  if (e.target.value === '___NEW___') {
+                    setIsAddingCat(true);
+                    setForm({ ...form, category: '' });
+                  } else {
+                    setForm({ ...form, category: e.target.value });
+                  }
+                }} required>
+                  <option value="" disabled>Select category</option>
+                  {categories.filter(c => c.type === 'expense').map(c => (
+                    <option key={c.id} value={c.name}>{c.name}</option>
+                  ))}
+                  <option value="___NEW___">+ Create new category</option>
+                </select>
+              ) : (
+                <div className="flex gap-2">
+                  <input className="flex-1" autoFocus value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder="New category name" required />
+                  <button type="button" className="btn-ghost px-2" onClick={() => { setIsAddingCat(false); setForm({ ...form, category: '' }); }}><X size={18} /></button>
+                </div>
+              )}
             </div>
             <div>
               <label>Monthly Limit</label>

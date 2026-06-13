@@ -9,11 +9,15 @@ const blank = { type: 'expense', amount: '', deductions: '', category: '', descr
 export default function Transactions() {
   const [items, setItems] = useState([]);
   const [accounts, setAccounts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [filter, setFilter] = useState('');
   const [acctFilter, setAcctFilter] = useState('');
   const [form, setForm] = useState(blank);
   const [editId, setEditId] = useState(null);
+  const [isAddingCat, setIsAddingCat] = useState(false);
   const [error, setError] = useState('');
+
+  const loadCategories = () => api.get('/categories').then(r => setCategories(r.data));
 
   const load = () => {
     const params = {};
@@ -22,13 +26,25 @@ export default function Transactions() {
     api.get('/transactions', { params }).then(r => setItems(r.data));
   };
   
-  useEffect(() => { api.get('/accounts').then(r => setAccounts(r.data)); }, []);
+  useEffect(() => { 
+    api.get('/accounts').then(r => setAccounts(r.data)); 
+    loadCategories();
+  }, []);
   useEffect(() => { load(); }, [filter, acctFilter]);
 
   async function submit(e) {
     e.preventDefault();
     setError('');
     try {
+      if (isAddingCat && form.category.trim()) {
+        const catName = form.category.trim();
+        const exists = categories.find(c => c.name.toLowerCase() === catName.toLowerCase() && c.type === form.type);
+        if (!exists) {
+          await api.post('/categories', { name: catName, type: form.type });
+          await loadCategories();
+        }
+      }
+
       if (editId) {
         await api.put(`/transactions/${editId}`, form);
         setEditId(null);
@@ -61,6 +77,7 @@ export default function Transactions() {
   function cancelEdit() {
     setForm({ ...blank, account_id: form.account_id });
     setEditId(null);
+    setIsAddingCat(false);
     setError('');
   }
 
@@ -105,7 +122,27 @@ export default function Transactions() {
           </div>
           <div>
             <label>Category</label>
-            <input value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder={form.type === 'income' ? 'Salary, Freelance' : 'Rent, Food'} required />
+            {!isAddingCat ? (
+              <select value={form.category} onChange={e => {
+                if (e.target.value === '___NEW___') {
+                  setIsAddingCat(true);
+                  setForm({ ...form, category: '' });
+                } else {
+                  setForm({ ...form, category: e.target.value });
+                }
+              }} required>
+                <option value="" disabled>Select category</option>
+                {categories.filter(c => c.type === form.type).map(c => (
+                  <option key={c.id} value={c.name}>{c.name}</option>
+                ))}
+                <option value="___NEW___">+ Create new category</option>
+              </select>
+            ) : (
+              <div className="flex gap-2">
+                <input className="flex-1" autoFocus value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder="New category name" required />
+                <button type="button" className="btn-ghost px-2" onClick={() => { setIsAddingCat(false); setForm({ ...form, category: '' }); }}><X size={18} /></button>
+              </div>
+            )}
           </div>
           <div>
             <label>Description <span className="text-rose-500">*</span></label>

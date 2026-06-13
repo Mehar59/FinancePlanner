@@ -20,6 +20,40 @@ const fromPaise = (v) => Math.round(Number(v || 0)) / 100;
 const required = (body, fields) => fields.filter((f) => body[f] === undefined || body[f] === '');
 const fail = (res, err) => res.status(400).json({ error: err?.message || 'Something went wrong' });
 
+const defaultCategories = [
+  { name: 'Salary', type: 'income', color: '#10b981' },
+  { name: 'Rent', type: 'expense', color: '#f43f5e' },
+  { name: 'Groceries', type: 'expense', color: '#f59e0b' },
+  { name: 'Transport', type: 'expense', color: '#3b82f6' },
+  { name: 'Utilities', type: 'expense', color: '#8b5cf6' },
+  { name: 'Entertainment', type: 'expense', color: '#ec4899' },
+  { name: 'Dining Out', type: 'expense', color: '#f97316' },
+  { name: 'Shopping', type: 'expense', color: '#06b6d4' },
+  { name: 'Healthcare', type: 'expense', color: '#14b8a6' },
+  { name: 'Miscellaneous', type: 'expense', color: '#64748b' }
+];
+
+const seedCategories = async (userId) => {
+  for (const cat of defaultCategories) {
+    await run('INSERT OR IGNORE INTO categories (user_id, name, type, color) VALUES ($1, $2, $3, $4)', [userId, cat.name, cat.type, cat.color]);
+  }
+};
+
+// Migration: Seed categories for all users who don't have any
+(async () => {
+  try {
+    const users = await all('SELECT id FROM users');
+    for (const u of users) {
+      const hasCategories = await get('SELECT id FROM categories WHERE user_id = $1 LIMIT 1', [u.id]);
+      if (!hasCategories) {
+        await seedCategories(u.id);
+      }
+    }
+  } catch (e) {
+    console.error('Migration failed:', e);
+  }
+})();
+
 // ── AUTHENTICATION ───────────────────────────────────────────────────────────
 
 const authenticateToken = (req, res, next) => {
@@ -57,6 +91,7 @@ app.post('/api/auth/register', async (req, res) => {
     
     // Create default Cash account for new user
     await run('INSERT INTO accounts (user_id, name, type, opening_balance) VALUES ($1, $2, $3, $4)', [user.id, 'Cash', 'cash', 0]);
+    await seedCategories(user.id);
 
     const token = jwt.sign({ id: user.id }, JWT_SECRET, { expiresIn: '7d' });
     res.status(201).json({ token, user });
@@ -136,6 +171,33 @@ app.post('/api/auth/reset-password', async (req, res) => {
 
 // Protect all routes below
 app.use('/api', authenticateToken);
+
+// ── CATEGORIES ───────────────────────────────────────────────────────────────
+app.get('/api/categories', async (req, res) => {
+  try {
+    const categories = await all('SELECT * FROM categories WHERE user_id = $1 ORDER BY type ASC, name ASC', [req.user.id]);
+    res.json(categories);
+  } catch (e) { fail(res, e); }
+});
+
+app.post('/api/categories', async (req, res) => {
+  const missing = required(req.body, ['name', 'type']);
+  if (missing.length) return res.status(422).json({ error: `Missing: ${missing.join(', ')}` });
+  try {
+    const info = await run(
+      `INSERT INTO categories (user_id, name, type, color) VALUES ($1, $2, $3, $4) RETURNING *`,
+      [req.user.id, req.body.name, req.body.type, req.body.color || '#2563eb']
+    );
+    res.status(201).json(info);
+  } catch (e) { fail(res, e); }
+});
+
+app.delete('/api/categories/:id', async (req, res) => {
+  try {
+    await run('DELETE FROM categories WHERE id = $1 AND user_id = $2', [req.params.id, req.user.id]);
+    res.status(204).end();
+  } catch (e) { fail(res, e); }
+});
 
 // ── ACCOUNTS ─────────────────────────────────────────────────────────────────
 const mapAccount = (a) => ({ ...a, opening_balance: fromPaise(a.opening_balance), credit_limit: a.credit_limit != null ? fromPaise(a.credit_limit) : null });
@@ -299,6 +361,24 @@ app.delete('/api/transactions/:id', async (req, res) => {
 
 // ── BUDGETS ──────────────────────────────────────────────────────────────────
 const mapBudget = (b) => ({ ...b, limit_amount: fromPaise(b.limit_amount) });
+
+app.get('/api/budgets/plan', async (req, res) => {
+  try {
+    const month = req.query.month || new Date().toISOString().slice(0, 7);
+    const plan = await get('SELECT expected_income FROM monthly_plans WHERE user_id = $1 AND month = $2', [req.user.id, month]);
+    res.json({ expected_income: plan ? fromPaise(plan.expected_income) : 0 });
+  } catch (e) { fail(res, e); }
+});
+
+app.post('/api/budgets/plan', async (req, res) => {
+  try {
+    const month = req.body.month || new Date().toISOString().slice(0, 7);
+    const amtPaise = toPaise(req.body.expected_income);
+    await run(`INSERT INTO monthly_plans (user_id, month, expected_income) VALUES ($1, $2, $3) ON CONFLICT (user_id, month) DO UPDATE SET expected_income = EXCLUDED.expected_income`,
+      [req.user.id, month, amtPaise]);
+    res.json({ expected_income: fromPaise(amtPaise) });
+  } catch (e) { fail(res, e); }
+});
 
 app.get('/api/budgets', async (req, res) => {
   try {

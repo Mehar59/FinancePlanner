@@ -139,33 +139,60 @@ CREATE TABLE IF NOT EXISTS recurring_transactions (
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('income', 'expense', 'transfer')),
+  color TEXT DEFAULT '#2563eb',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(user_id, name, type)
+);
+
+CREATE TABLE IF NOT EXISTS monthly_plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  expected_income REAL NOT NULL DEFAULT 0 CHECK (expected_income >= 0),
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(user_id, month)
+);
 `;
 
 db.exec(schema);
 
-const pgToSqlite = (sql) => {
-  return sql
-    .replace(/\$\d+/g, '?') 
-    .replace(/ILIKE/g, 'LIKE') 
+const prepareSqlite = (sql, params = []) => {
+  const newParams = [];
+  const newSql = sql
+    .replace(/\$(\d+)/g, (match, p1) => {
+      newParams.push(params[parseInt(p1) - 1]);
+      return '?';
+    })
+    .replace(/ILIKE/g, 'LIKE')
     .replace(/NOW\(\)/g, "datetime('now')");
+  return { newSql, newParams };
 };
 
 export const query = async (text, params = []) => {
-  return db.prepare(pgToSqlite(text)).all(params);
+  const { newSql, newParams } = prepareSqlite(text, params);
+  return db.prepare(newSql).all(newParams);
 };
 
 export const get = async (text, params = []) => {
-  return db.prepare(pgToSqlite(text)).get(params);
+  const { newSql, newParams } = prepareSqlite(text, params);
+  return db.prepare(newSql).get(newParams);
 };
 
 export const all = async (text, params = []) => {
-  return db.prepare(pgToSqlite(text)).all(params);
+  const { newSql, newParams } = prepareSqlite(text, params);
+  return db.prepare(newSql).all(newParams);
 };
 
 export const run = async (text, params = []) => {
+  const { newSql, newParams } = prepareSqlite(text, params);
   if (text.includes('RETURNING')) {
-    return db.prepare(pgToSqlite(text)).get(params);
+    return db.prepare(newSql).get(newParams);
   }
-  const info = db.prepare(pgToSqlite(text)).run(params);
+  const info = db.prepare(newSql).run(newParams);
   return { id: info.lastInsertRowid, ...info }; 
 };
