@@ -304,7 +304,7 @@ app.get('/api/budgets', async (req, res) => {
   try {
     const month = req.query.month || new Date().toISOString().slice(0, 7);
     const budgets = await all('SELECT * FROM budgets WHERE user_id = $1 AND month = $2 ORDER BY category', [req.user.id, month]);
-    const spending = await all(`SELECT LOWER(category) as lc, COALESCE(SUM(amount - deductions),0) AS spent FROM transactions WHERE user_id = $1 AND type='expense' AND SUBSTRING(date FROM 1 FOR 7) = $2 AND linked_transaction_id IS NULL GROUP BY LOWER(category)`, [req.user.id, month]);
+    const spending = await all(`SELECT LOWER(category) as lc, COALESCE(SUM(amount - deductions),0) AS spent FROM transactions WHERE user_id = $1 AND type='expense' AND SUBSTR(date, 1, 7) = $2 AND linked_transaction_id IS NULL GROUP BY LOWER(category)`, [req.user.id, month]);
     const spentMap = Object.fromEntries(spending.map(r => [r.lc, r.spent]));
     res.json(budgets.map(b => {
       const spent = spentMap[(b.category||'').toLowerCase()] || 0;
@@ -362,7 +362,8 @@ app.put('/api/sips/bulk', async (req, res) => {
     
     const toDelete = existing.filter(id => !newIds.includes(id));
     if (toDelete.length) {
-      await query(`DELETE FROM sips WHERE id = ANY($1) AND user_id = $2`, [toDelete, req.user.id]);
+      const placeholders = toDelete.map((_, i) => `$${i+1}`).join(',');
+      await all(`DELETE FROM sips WHERE id IN (${placeholders}) AND user_id = $${toDelete.length + 1}`, [...toDelete, req.user.id]);
     }
     
     const result = await all('SELECT * FROM sips WHERE user_id = $1 ORDER BY id ASC', [req.user.id]);
@@ -498,13 +499,13 @@ app.get('/api/dashboard', async (req, res) => {
     const totals = await get(`SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount - deductions ELSE 0 END),0) AS total_income, COALESCE(SUM(CASE WHEN type='expense' THEN amount - deductions ELSE 0 END),0) AS total_expense FROM transactions WHERE user_id = $1 AND linked_transaction_id IS NULL`, [req.user.id]);
 
     const monthlyData = async (m) => {
-      const r = await get(`SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount - deductions ELSE 0 END),0) AS income, COALESCE(SUM(CASE WHEN type='expense' THEN amount - deductions ELSE 0 END),0) AS expense FROM transactions WHERE user_id = $1 AND SUBSTRING(date FROM 1 FOR 7) = $2 AND linked_transaction_id IS NULL`, [req.user.id, m]);
+      const r = await get(`SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount - deductions ELSE 0 END),0) AS income, COALESCE(SUM(CASE WHEN type='expense' THEN amount - deductions ELSE 0 END),0) AS expense FROM transactions WHERE user_id = $1 AND SUBSTR(date, 1, 7) = $2 AND linked_transaction_id IS NULL`, [req.user.id, m]);
       return { month: m, income: fromPaise(r.income), expense: fromPaise(r.expense) };
     };
 
-    const past3 = await get(`SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount - deductions ELSE 0 END),0) AS income, COALESCE(SUM(CASE WHEN type='expense' THEN amount - deductions ELSE 0 END),0) AS expense FROM transactions WHERE user_id = $1 AND SUBSTRING(date FROM 1 FOR 7) >= $2 AND linked_transaction_id IS NULL`, [req.user.id, threeMonthsAgo]);
+    const past3 = await get(`SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount - deductions ELSE 0 END),0) AS income, COALESCE(SUM(CASE WHEN type='expense' THEN amount - deductions ELSE 0 END),0) AS expense FROM transactions WHERE user_id = $1 AND SUBSTR(date, 1, 7) >= $2 AND linked_transaction_id IS NULL`, [req.user.id, threeMonthsAgo]);
 
-    const monthly = (await all(`SELECT SUBSTRING(date FROM 1 FOR 7) AS month, COALESCE(SUM(CASE WHEN type='income' THEN amount - deductions ELSE 0 END),0) AS income, COALESCE(SUM(CASE WHEN type='expense' THEN amount - deductions ELSE 0 END),0) AS expense FROM transactions WHERE user_id = $1 AND linked_transaction_id IS NULL GROUP BY month ORDER BY month DESC LIMIT 6`, [req.user.id])).reverse();
+    const monthly = (await all(`SELECT SUBSTR(date, 1, 7) AS month, COALESCE(SUM(CASE WHEN type='income' THEN amount - deductions ELSE 0 END),0) AS income, COALESCE(SUM(CASE WHEN type='expense' THEN amount - deductions ELSE 0 END),0) AS expense FROM transactions WHERE user_id = $1 AND linked_transaction_id IS NULL GROUP BY month ORDER BY month DESC LIMIT 6`, [req.user.id])).reverse();
 
     const expenseByCategory = await all(`SELECT LOWER(category) as category_name, COALESCE(SUM(amount - deductions),0) AS total FROM transactions WHERE user_id = $1 AND type='expense' AND linked_transaction_id IS NULL GROUP BY LOWER(category) ORDER BY total DESC`, [req.user.id]);
 
